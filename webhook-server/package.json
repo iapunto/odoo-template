@@ -1,0 +1,15 @@
+{
+  "name": "odoo-webhook-server",
+  "version": "1.0.0",
+  "description": "Webhook server for GitHub to trigger Odoo deploys",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
+  "engines": {
+    "node": ">=16"
+  }
+}

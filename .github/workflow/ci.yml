@@ -1,0 +1,39 @@
+name: CD - Release
+
+on:
+  push:
+    branches: [test, main]
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -f docker/Dockerfile -t odoo-template .
+
+      - name: Tag image
+        run: |
+          docker tag odoo-template ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+
+      - name: Login to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Push image
+        run: docker push ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+
+      - name: Deploy to VM
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          VM_HOST: ${{ secrets.VM_HOST_TEST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          echo "$SSH_KEY" > deploy_key
+          chmod 600 deploy_key
+          if [ "${{ github.ref_name }}" = "test" ]; then
+            ./scripts/deploy.sh test $VM_HOST $VM_USER deploy_key
+          elif [ "${{ github.ref_name }}" = "main" ]; then
+            ./scripts/deploy.sh main ${{ secrets.VM_HOST_MAIN }} $VM_USER deploy_key
+          fi

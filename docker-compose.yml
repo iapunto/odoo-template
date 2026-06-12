@@ -1,0 +1,105 @@
+name: ${COMPOSE_PROJECT_NAME:-odoo-deployment}
+
+services:
+  odoo:
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    env_file:
+      - .env
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        ODOO_VERSION: ${ODOO_VERSION}
+    image: odoo-${COMPOSE_PROJECT_NAME}:${ODOO_VERSION}
+    container_name: ${ODOO_CONTAINER_NAME}
+    user: root
+    privileged: true
+    restart: unless-stopped
+    ports:
+      - "${ODOO_HTTP_PORT}:8069"
+      - "${ODOO_XMLRPC_PORT}:8071"
+      - "${ODOO_LONGP_PORT}:8072"
+    environment:
+      - TZ=${ODOO_TIME_ZONE}
+      - ODOO_HTTP_PORT=${ODOO_HTTP_PORT}
+      - HOST=${ODOO_PG_HOST}
+      - PORT=${ODOO_PG_PORT}
+      - USER=${ODOO_PG_USER}
+      - PASSWORD_FILE=${ODOO_PG_PASSWORD_FILE}
+      - ADDONS_REPO=${ADDONS_REPO}
+      - ADDONS_BRANCH=${ADDONS_BRANCH}
+      - SUBMODULE_UPDATE_MODE=${SUBMODULE_UPDATE_MODE}
+      - UPDATE_MODULES_MODE=${UPDATE_MODULES_MODE}
+      - UPDATE_MODULES_LIST=${UPDATE_MODULES_LIST}
+      - PRESERVE_ODOO_CONF=${PRESERVE_ODOO_CONF}
+      - ENTERPRISE_REPO=${ENTERPRISE_REPO}
+      - ENTERPRISE_BRANCH=${ENTERPRISE_BRANCH}
+      - ODOO_CMD_OPTS=${ODOO_CMD_OPTS}
+      - AUTO_UPGRADE=${AUTO_UPGRADE}
+      - GITHUB_PAT=${GITHUB_PAT}
+      - GITHUB_ENTERPRISE_PAT=${GITHUB_ENTERPRISE_PAT}
+      - DB_HOST=${ODOO_PG_HOST}
+      - DB_PORT=${ODOO_PG_PORT}
+      - DB_USER=${ODOO_PG_USER}
+      - DB_PASSWORD_FILE=/run/secrets/odoo_pg_password
+      - DB_NAME=${ODOO_PG_DBNAME}
+    networks:
+      - odoo-network
+    secrets:
+      - odoo_pg_password
+    volumes:
+      - ./addons:/mnt/extra-addons/custom
+      - ./enterprise:/mnt/extra-addons/enterprise
+      - ./conf:/etc/odoo
+      - ./log:/var/log/odoo
+      - odoo-data:/var/lib/odoo
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  postgresql:
+    image: postgres:${PG_VERSION}
+    container_name: ${PG_CONTAINER_NAME}
+    env_file:
+      - .env
+    restart: unless-stopped
+    ports:
+      - "${PG_PORT}:5432"
+    environment:
+      - POSTGRES_USER=${PG_USER}
+      - POSTGRES_DB=${PG_DBNAME}
+      - POSTGRES_PASSWORD_FILE=/run/secrets/postgresql_password
+      - PGDATA=${PG_DATA_DIR}
+      - ODOO_PG_USER=${ODOO_PG_USER}
+      - ODOO_PG_PASSWORD_FILE=/run/secrets/odoo_pg_password
+      - ODOO_PG_DBNAME=${ODOO_PG_DBNAME}
+      - ODOO_PG_HOST=${ODOO_PG_HOST}
+      - ODOO_PG_PORT=${ODOO_PG_PORT}
+    networks:
+      - odoo-network
+    secrets:
+      - postgresql_password
+      - odoo_pg_password
+    volumes:
+      - ./init-scripts:/docker-entrypoint-initdb.d
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d ${PG_DBNAME}"]
+      interval: 30s
+      timeout: 60s
+      retries: 5
+      start_period: 80s
+
+networks:
+  odoo-network:
+    external: false
+
+volumes:
+  odoo-data:
+  pg-data:
+
+secrets:
+  odoo_pg_password:
+    file: ./secret/odoo_pg_password.txt
+  postgresql_password:
+    file: ./secret/postgresql_password.txt
