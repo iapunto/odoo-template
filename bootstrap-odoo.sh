@@ -103,6 +103,9 @@ else
 fi
 cd "$PROJECT_DIR"
 
+# Asegurar permisos de ejecucion en los scripts del repo
+chmod +x scripts/*.sh 2>/dev/null || true
+
 # -----------------------------------------------------------------------------
 # 4) Datos sensibles / repos de addons
 # -----------------------------------------------------------------------------
