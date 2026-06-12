@@ -30,6 +30,15 @@ ask_choice(){ # ask_choice VAR "Pregunta" "opt1 opt2 ..." default
 
 confirm(){ local __a; read -rp "$1 [s/N]: " __a; [[ "$__a" =~ ^[sSyY]$ ]]; }
 
+ask_secret(){ # ask_secret VAR "Pregunta" (input oculto; vuelve a pedir si queda vacio)
+  local __var=$1 __prompt=$2 __ans
+  while true; do
+    read -rsp "$__prompt: " __ans; echo
+    [ -n "$__ans" ] && { printf -v "$__var" '%s' "$__ans"; return 0; }
+    c_warn "No puede quedar vacio."
+  done
+}
+
 # -----------------------------------------------------------------------------
 # 1) Dependencias del servidor
 # -----------------------------------------------------------------------------
@@ -98,9 +107,21 @@ cd "$PROJECT_DIR"
 # 4) Datos sensibles / repos de addons
 # -----------------------------------------------------------------------------
 c_info "Configuracion de addons y credenciales"
-ask GITHUB_PAT  "GitHub PAT (read a repos privados)" ""
+c_warn "Los repos de addons y enterprise son privados: se requieren PATs para clonarlos."
+# PAT para repo de addons custom + sus submodulos (entrypoint usa GITHUB_PAT)
+ask_secret GITHUB_PAT "GitHub PAT para addons/submodulos (read a repos privados)"
 ask ADDONS_REPO "URL del repo de addons del cliente" ""
 ask ADDONS_BRANCH "Rama de addons para $AMBIENTE"     "${ODOO_VER}-${AMBIENTE}"
+
+# Odoo Enterprise (privado): PAT especifico (entrypoint usa GITHUB_ENTERPRISE_PAT)
+if confirm "¿Usaras Odoo Enterprise (repo privado)?"; then
+  ask_secret GITHUB_ENTERPRISE_PAT "GitHub PAT para Odoo Enterprise"
+  ask ENTERPRISE_REPO "URL del repo de Enterprise" "https://github.com/odoo/enterprise.git"
+else
+  GITHUB_ENTERPRISE_PAT=""
+  ENTERPRISE_REPO="https://github.com/odoo/enterprise.git"
+fi
+
 ask ODOO_PORT   "Puerto HTTP de Odoo"                 "$DEF_PORT"
 
 # -----------------------------------------------------------------------------
@@ -116,8 +137,10 @@ set_env ODOO_VERSION         "$ODOO_VER"
 set_env ENTERPRISE_BRANCH    "$ODOO_VER"
 set_env ODOO_HTTP_PORT       "$ODOO_PORT"
 set_env ADDONS_BRANCH        "$ADDONS_BRANCH"
-[ -n "$GITHUB_PAT" ]  && set_env GITHUB_PAT  "$GITHUB_PAT"
-[ -n "$ADDONS_REPO" ] && set_env ADDONS_REPO "$ADDONS_REPO"
+set_env ENTERPRISE_REPO     "$ENTERPRISE_REPO"
+[ -n "$GITHUB_PAT" ]            && set_env GITHUB_PAT            "$GITHUB_PAT"
+[ -n "$GITHUB_ENTERPRISE_PAT" ] && set_env GITHUB_ENTERPRISE_PAT "$GITHUB_ENTERPRISE_PAT"
+[ -n "$ADDONS_REPO" ]          && set_env ADDONS_REPO          "$ADDONS_REPO"
 c_ok ".env generado (revisa otros valores con: nano .env)"
 
 # -----------------------------------------------------------------------------
